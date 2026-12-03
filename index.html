@@ -82,7 +82,7 @@ main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
 
 .media{margin-top:10px;display:grid;gap:8px}
 .yt{display:flex;gap:10px;align-items:center}
-.yt-thumb{position:relative;width:128px;aspect-ratio:16/9;border-radius:9px;background:#000 center/cover no-repeat;flex:none;overflow:hidden}
+.yt-thumb{display:block;position:relative;width:128px;aspect-ratio:16/9;border-radius:9px;background:#000 center/cover no-repeat;flex:none;overflow:hidden}
 .yt-thumb svg{position:absolute;inset:0;margin:auto;width:38px;height:38px}
 .yt-info{flex:1;font-size:14px;line-height:1.4}
 .yt-info a{font-weight:500;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -194,7 +194,7 @@ const defaults = () => ({
     {id:'t-ai', name:'AI', color:PALETTE[2]}
   ],
   items: [],
-  settings: {tab:'all', seg:'todo', last:'t-shinpu', jinaKey:''}
+  settings: {tab:'all', seg:'todo', last:'t-shinpu', jinaKey:'', ytOpen:'brave'}
 });
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { db = defaults(); }
@@ -425,6 +425,20 @@ function dayLabel(ms) {
 }
 const hm = ms => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
+/* YouTubeの開き方：brave＝Braveで開く（未インストールなら通常のリンク）／app＝YouTubeアプリ／inline＝この中で再生 */
+const YT_OPEN = {brave:'Braveで開く', app:'YouTubeアプリで開く', inline:'このアプリ内で再生'};
+function ytAttrs(l) {
+  const watch = 'https://www.youtube.com/watch?v=' + l.id;
+  if (db.settings.ytOpen === 'brave')
+    return `href="${esc(`intent://www.youtube.com/watch?v=${l.id}#Intent;scheme=https;package=com.brave.browser;S.browser_fallback_url=${encodeURIComponent(watch)};end`)}"`;
+  return `href="${esc(watch)}" target="_blank" rel="noopener"`;
+}
+function ytThumb(l) {
+  const bg = `style="background-image:url('https://i.ytimg.com/vi/${esc(l.id)}/mqdefault.jpg')"`;
+  return db.settings.ytOpen === 'inline'
+    ? `<button class="yt-thumb" data-act="play" data-vid="${esc(l.id)}" aria-label="ここで再生" ${bg}>${ICON.play}</button>`
+    : `<a class="yt-thumb" ${ytAttrs(l)} aria-label="${esc(YT_OPEN[db.settings.ytOpen] || '開く')}" ${bg}>${ICON.play}</a>`;
+}
 function cardHtml(it) {
   const th = themeOf(it.theme), d = it.data || {};
   const link = d.finalUrl && /^https?:/.test(d.finalUrl) ? d.finalUrl : it.url;
@@ -437,8 +451,8 @@ function cardHtml(it) {
   const desc = d.desc && d.desc !== titleOf(it) ? `<p class="desc">${esc(d.desc)}</p>` : '';
   const ytHtml = ytShown.map(l => playing.has(it.id + ':' + l.id)
     ? `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(l.id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(l.title || 'YouTube')}"></iframe></div>`
-    : `<div class="yt"><button class="yt-thumb" data-act="play" data-vid="${esc(l.id)}" aria-label="ここで再生" style="background-image:url('https://i.ytimg.com/vi/${esc(l.id)}/mqdefault.jpg')">${ICON.play}</button>
-       <div class="yt-info"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || 'YouTube動画')}</a>${l.author ? `<span>${esc(l.author)}</span>` : ''}</div></div>`).join('');
+    : `<div class="yt">${ytThumb(l)}
+       <div class="yt-info"><a ${ytAttrs(l)}>${esc(l.title || 'YouTube動画')}</a>${l.author ? `<span>${esc(l.author)}</span>` : ''}</div></div>`).join('');
   const moreBtn = yts.length > 3 ? `<button class="more" data-act="expand">${showAll ? '折りたたむ' : `ほか${yts.length - 3}本の動画`}</button>` : '';
   const chips = others.map(l => `<a class="chip" style="--k:${KINDS[l.kind].c}" href="${esc(l.url)}" target="_blank" rel="noopener"><b></b>${esc(l.label || KINDS[l.kind].label)}</a>`).join('');
   let state = '';
@@ -599,6 +613,11 @@ function settingsHtml() {
     <div class="newt"><input id="setNewTheme" placeholder="テーマを追加（例：映画）" maxlength="20"><button class="btn" data-act="setAdd">追加</button></div>
     <p class="small">色の四角を押すと色が変わります。</p>
 
+    <h3>YouTubeのサムネイルを押したとき</h3>
+    <label class="fld">開き方<select id="ytOpen" style="display:block;width:100%;margin-top:4px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px">
+      ${Object.entries(YT_OPEN).map(([k, v]) => `<option value="${k}"${db.settings.ytOpen === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+    <p class="small">Braveが入っていないときは、通常のYouTubeリンクとして開きます。</p>
+
     <h3>記事の読み込み</h3>
     <label class="fld">Jina Reader APIキー（任意）<input id="jkey" value="${esc(db.settings.jinaKey)}" placeholder="なしでも1分20件まで使えます" autocomplete="off"></label>
     <p class="small">記事の中身は Jina Reader（r.jina.ai）経由で読み、Xのポストは FxTwitter を使います。共有したURLだけがこれらのサービスに送られます。</p>
@@ -648,6 +667,7 @@ $('#sheet').addEventListener('change', e => {
     const t = db.themes.find(x => x.id === e.target.closest('[data-tid]').dataset.tid);
     const v = e.target.value.trim(); if (t && v) { t.name = v; save(); render(); } else e.target.value = t?.name || '';
   }
+  if (e.target.id === 'ytOpen') { db.settings.ytOpen = e.target.value; playing.clear(); save(); render(); toast('変更しました'); }
   if (e.target.id === 'jkey') { db.settings.jinaKey = e.target.value.trim(); save(); toast('保存しました'); }
   if (e.target.id === 'importFile') {
     const f = e.target.files[0]; if (!f) return;
