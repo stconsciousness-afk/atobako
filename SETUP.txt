@@ -1,0 +1,19 @@
+あとで箱 ― 設置手順
+
+このフォルダの5ファイル（index.html / manifest.json / sw.js / icon-192.png / icon-512.png / icon-maskable-512.png）を
+HTTPSのサイトに置くと、Androidの「共有」先に出てくるアプリになります。無料の GitHub Pages を使う手順です。
+
+1. https://github.com でアカウントを作る（無料）
+2. 右上「＋」→「New repository」。名前は atobako など、Public を選んで作成
+3. 「uploading an existing file」を押し、このフォルダのファイルをすべてドラッグして「Commit changes」
+   （スマホの場合は、先にファイルアプリでzipを展開してから選ぶ）
+4. リポジトリの Settings → Pages → Branch を「main」「/(root)」にして Save
+5. 1〜2分後に https://<ユーザー名>.github.io/atobako/ が開けるようになる
+6. AndroidのChromeでそのURLを開き、右上︙ →「アプリをインストール」（または「ホーム画面に追加」→インストール）
+7. X や Google アプリで記事の「共有」→ 一覧から「あとで箱」を選ぶ → テーマを押せば保存
+
+メモ
+- データはそのスマホのChromeの中だけに保存されます。ときどき 設定 → 書き出す でバックアップを。
+- 記事の中身は Jina Reader（r.jina.ai、キーなしで1分20件まで）、Xのポストは FxTwitter で読み込みます。
+- 共有メニューに出ないときは、一度アプリを開いてから端末を再起動すると出ることがあります。
+- 中身を更新したら、同じリポジトリにファイルを上書きアップロードするだけで反映されます。

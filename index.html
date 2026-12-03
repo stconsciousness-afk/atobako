@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>あとで箱</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16161a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 道具。静かで速い。片手で親指操作。
+IDEA: レコード屋の箱（クレート）と色付きの仕切り板。テーマ＝仕切りの色。
+PICTURE: 一覧そのもの。YouTubeはサムネ付きの行、配信・チケットは色チップ。
+COLOUR and TYPE: 白/墨の地に、テーマ色だけが差し色。Noto Sans JP 900/700/400。
+LAYOUT: 上に固定ヘッダー（タイトル・テーマ仕切り・未読/済み）、下にカード、右下に追加ボタン。
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#111114);--ink:light-dark(#16161a,#ececf0);--mute:light-dark(#6c6c78,#9b9ba8);
+  --line:light-dark(#e7e7ec,#2a2a31);--soft:light-dark(#f3f3f6,#1d1d22);--card:light-dark(#ffffff,#18181c);
+  --danger:#d93b30;--r:14px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "Noto Sans JP",system-ui,-apple-system,"Hiragino Sans",sans-serif;overflow-x:clip;
+  padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+a{color:inherit}
+:focus-visible{outline:3px solid #3b74f0;outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* header */
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+  padding:calc(10px + env(safe-area-inset-top)) 0 0}
+.bar{display:flex;align-items:center;gap:6px;padding:0 max(4vw,14px)}
+.bar h1{font-size:22px;font-weight:900;letter-spacing:.02em;margin:0;flex:1;display:flex;align-items:center;gap:8px}
+.bar h1 img{width:28px;height:28px;border-radius:7px}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
+.ib:hover{background:var(--soft)}
+.search{padding:6px max(4vw,14px) 2px}
+.search input{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--soft);padding:0 14px;font-size:16px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:10px max(4vw,14px);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);display:flex;align-items:center;gap:7px;
+  font-weight:700;font-size:15px;white-space:nowrap}
+.tab .dot{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.tab .n{font-weight:500;font-size:13px;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--c);border-color:var(--c);color:#fff}
+.tab[aria-selected=true] .dot{background:#fff}
+.tab[aria-selected=true] .n{color:rgba(255,255,255,.85)}
+.tab.all[aria-selected=true]{color:var(--bg)}
+.tab.all[aria-selected=true] .n{color:var(--bg);opacity:.75}
+.ib:disabled{opacity:.25;cursor:default}
+.seg{display:flex;gap:0;margin:0 max(4vw,14px) 10px;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{flex:1;height:34px;border-radius:8px;font-size:14px;font-weight:500;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* list */
+main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
+.day{font-size:13px;font-weight:700;color:var(--mute);margin:18px 2px 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 14px 8px;margin-bottom:12px}
+.card.done{opacity:.62}
+.meta{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink)}
+.tag::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.site{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+.when{margin-left:auto;white-space:nowrap}
+.head{display:flex;gap:12px;margin-top:6px}
+.head .tx{flex:1}
+.ttl{display:block;font-weight:700;font-size:17px;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
+.ttl:hover{text-decoration:underline}
+.desc{margin:4px 0 0;font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pic{width:76px;height:76px;border-radius:10px;object-fit:cover;flex:none;background:var(--soft)}
+.note{margin:8px 0 0;font-size:14px;background:var(--soft);border-radius:10px;padding:7px 10px;overflow-wrap:anywhere}
+.via{margin:6px 0 0;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.via a{color:var(--ink)}
+
+.media{margin-top:10px;display:grid;gap:8px}
+.yt{display:flex;gap:10px;align-items:center}
+.yt-thumb{position:relative;width:128px;aspect-ratio:16/9;border-radius:9px;background:#000 center/cover no-repeat;flex:none;overflow:hidden}
+.yt-thumb svg{position:absolute;inset:0;margin:auto;width:38px;height:38px}
+.yt-info{flex:1;font-size:14px;line-height:1.4}
+.yt-info a{font-weight:500;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.yt-info span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.yt-frame{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+.yt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.more{justify-self:start;font-size:14px;font-weight:700;color:var(--mute);height:36px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:999px;font-size:13px;font-weight:700;
+  text-decoration:none;border:1px solid var(--line);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chip b{width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
+.state{margin-top:10px;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.state.err{color:var(--danger)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mute);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.linkbtn{font-weight:700;text-decoration:underline;font-size:13px;color:inherit;min-height:32px}
+.acts{display:flex;align-items:center;gap:2px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
+.acts .done-btn{height:40px;padding:0 12px;border-radius:10px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;margin-right:auto}
+.acts .done-btn:hover,.acts .ib:hover{background:var(--soft)}
+.acts .ib{width:42px;height:40px;color:var(--mute)}
+
+.empty{text-align:center;color:var(--mute);padding:48px 16px;font-size:15px}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+
+.fab{position:fixed;right:max(4vw,16px);bottom:calc(18px + env(safe-area-inset-bottom));z-index:6;height:56px;padding:0 20px 0 16px;border-radius:18px;
+  background:var(--ink);color:var(--bg);font-weight:700;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;
+  padding:18px max(5vw,18px) calc(18px + env(safe-area-inset-bottom))}
+.sheet h2{font-size:20px;font-weight:900;margin:0 0 12px}
+.sheet h3{font-size:15px;margin:22px 0 8px}
+.preview{background:var(--soft);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.preview b{display:block;font-size:15px;line-height:1.4;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.preview span{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.dup{background:light-dark(#fff4e0,#2d2410);border-radius:10px;padding:8px 12px;font-size:14px;margin:0 0 12px}
+.fld{display:block;font-size:13px;color:var(--mute);margin-bottom:12px}
+.fld input,.fld textarea{display:block;width:100%;margin-top:4px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;color:var(--ink)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tbtn{height:64px;border-radius:14px;background:var(--c);color:#fff;font-weight:900;font-size:17px;padding:0 12px;text-align:left;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;overflow:hidden}
+.tbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbtn small{font-weight:500;font-size:12px;opacity:.9;white-space:nowrap}
+.tbtn.cur{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--c)}
+.newt{display:flex;gap:8px;margin-top:12px}
+.newt input{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.btn{height:46px;padding:0 16px;border-radius:12px;font-weight:700;background:var(--soft);white-space:nowrap}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.warn{color:var(--danger)}
+.btn.wide{width:100%;margin-top:14px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row input{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.sw{width:44px;height:44px;border-radius:10px;background:var(--c);flex:none}
+.small{font-size:13px;color:var(--mute);margin:6px 0 0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:30;background:var(--ink);color:var(--bg);
+  border-radius:12px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;font-size:14px;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.toast button{font-weight:700;color:#7fb0ff;height:36px;padding:0 8px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <h1><img src="icon-192.png" alt="">あとで箱</h1>
+    <button class="ib" id="bSearch" aria-label="検索"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    <button class="ib" id="bSet" aria-label="設定"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <div class="search" id="searchRow" hidden><input type="search" id="q" placeholder="タイトル・メモ・URLで検索" autocomplete="off"></div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="テーマ"></nav>
+  <div class="seg" id="seg">
+    <button data-s="todo" aria-pressed="true">未読</button>
+    <button data-s="done" aria-pressed="false">済み</button>
+    <button data-s="all" aria-pressed="false">すべて</button>
+  </div>
+</header>
+
+<main id="list"></main>
+
+<button class="fab" id="fab"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>URLを追加</button>
+
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="toastBtn" hidden></button></div>
+
+<script>
+{
+/* ---------- 基本 ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const KEY = 'atobako.v1';
+const PALETTE = ['#ef4a3c','#f5a524','#3b74f0','#16a36a','#8b5cf6','#e8457c','#0e9fb5','#6b7280'];
+const ICON = {
+  check:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  undo:'<svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  move:'<svg class="i" viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h10"/><path d="m17 15 3 3-3 3"/></svg>',
+  note:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  reload:'<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+  trash:'<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  play:'<svg viewBox="0 0 48 48"><rect x="2" y="9" width="44" height="30" rx="9" fill="#ff0033"/><path d="M20 17v14l12-7z" fill="#fff"/></svg>'
+};
+
+const defaults = () => ({
+  themes: [
+    {id:'t-shinpu', name:'新譜', color:PALETTE[0]},
+    {id:'t-live', name:'ライブ', color:PALETTE[1]},
+    {id:'t-ai', name:'AI', color:PALETTE[2]}
+  ],
+  items: [],
+  settings: {tab:'all', seg:'todo', last:'t-shinpu', jinaKey:''}
+});
+let db;
+try { db = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { db = defaults(); }
+if (!db.themes?.length) db.themes = defaults().themes;
+db.items ||= []; db.settings = {...defaults().settings, ...(db.settings || {})};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('保存できませんでした（容量不足の可能性）'); } };
+const themeOf = id => db.themes.find(t => t.id === id) || db.themes[0];
+
+/* ---------- URL まわり ---------- */
+const URL_RE = /https?:\/\/[^\s<>"'`）」』】\]]+/g;
+const extractUrls = t => (String(t || '').match(URL_RE) || []).map(u => u.replace(/[.,;:!?。、)]+$/, ''));
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const normKey = u => {
+  try {
+    const x = new URL(u); x.hash = '';
+    [...x.searchParams.keys()].forEach(k => { if (/^(utm_|s$|t$|ref|fbclid|gclid|si$|feature$)/.test(k)) x.searchParams.delete(k); });
+    return (x.hostname.replace(/^(www|m|mobile)\./, '') + x.pathname.replace(/\/$/, '') + x.search).replace(/^twitter\.com/, 'x.com');
+  } catch { return u; }
+};
+const tweetId = u => {
+  try {
+    const x = new URL(u);
+    if (!/(^|\.)(x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com$/.test(x.hostname)) return null;
+    const m = x.pathname.match(/\/status(?:es)?\/(\d+)/); return m ? m[1] : null;
+  } catch { return null; }
+};
+
+/* リンクの分類：動画・配信・チケット・参考資料 */
+const KINDS = {
+  yt:{label:'YouTube', c:'#ff0033', o:0}, smart:{label:'配信リンク', c:'#16a36a', o:1}, spotify:{label:'Spotify', c:'#1db954', o:2},
+  apple:{label:'Apple Music', c:'#fa2d48', o:3}, amazon:{label:'Amazon Music', c:'#25d1da', o:4}, bandcamp:{label:'Bandcamp', c:'#1da0c3', o:5},
+  soundcloud:{label:'SoundCloud', c:'#ff5500', o:6}, ticket:{label:'チケット', c:'#f5a524', o:7}, ref:{label:'資料', c:'#8b5cf6', o:8}
+};
+const TICKET = [['eplus.jp','イープラス'],['pia.jp','チケットぴあ'],['l-tike.com','ローチケ'],['ticket.rakuten.co.jp','楽天チケット'],
+  ['zaiko.io','ZAIKO'],['livepocket.jp','LivePocket'],['tiget.net','TIGET'],['ticket.tickebo.jp','チケボ'],['eventernote.com','イベンターノート']];
+const SMART = ['lnk.to','linkco.re','orcd.co','big-up.style','ffm.to','found.ee','smarturl.it','nex-tone.link','linkfire.com','fanlink.tv','lnkfi.re','song.link','album.link'];
+const SC_RESERVED = /^(discover|stream|search|you|pages|settings|upload|terms-of-use|mobile|jobs|charts|people|tags|signin)$/;
+function classify(raw) {
+  let x; try { x = new URL(raw); } catch { return null; }
+  const h = x.hostname.replace(/^(www|m)\./, ''), p = x.pathname;
+  let m;
+  if (/(^|\.)youtube(-nocookie)?\.com$|^youtu\.be$/.test(h)) {
+    m = raw.match(/(?:[?&]v=|\/embed\/|\/shorts\/|\/live\/|\/v\/|youtu\.be\/)([\w-]{11})/);
+    return m ? {kind:'yt', id:m[1], key:'yt:' + m[1], url:'https://www.youtube.com/watch?v=' + m[1]} : null;
+  }
+  if (h === 'open.spotify.com' && (m = p.match(/\/(?:intl-\w+\/)?(?:embed\/)?(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]{22})/))) {
+    const t = {track:'曲', album:'アルバム', playlist:'プレイリスト', artist:'アーティスト', episode:'エピソード', show:'番組'}[m[1]];
+    return {kind:'spotify', key:'sp:' + m[2], url:`https://open.spotify.com/${m[1]}/${m[2]}`, label:'Spotify・' + t};
+  }
+  if (/(^|\.)music\.apple\.com$/.test(h) && /\/(album|playlist|song|music-video|artist)\//.test(p)) {
+    const u = 'https://music.apple.com' + p + (x.searchParams.get('i') ? '?i=' + x.searchParams.get('i') : '');
+    return {kind:'apple', key:'am:' + p, url:u, label:'Apple Music'};
+  }
+  if (/music\.amazon\.(co\.jp|com)$/.test(h) && /\/(albums|tracks|playlists|artists)\//.test(p)) return {kind:'amazon', key:'az:' + p, url:raw, label:'Amazon Music'};
+  if ((m = h.match(/^([\w-]+)\.bandcamp\.com$/)) && /^\/(album|track)\//.test(p)) return {kind:'bandcamp', key:'bc:' + h + p, url:'https://' + h + p, label:'Bandcamp'};
+  if (h === 'soundcloud.com' && (m = p.match(/^\/([\w-]+)\/([\w-]+)/)) && !SC_RESERVED.test(m[1])) return {kind:'soundcloud', key:'sc:' + p, url:'https://soundcloud.com' + p, label:'SoundCloud'};
+  if (h === 'w.soundcloud.com' && x.searchParams.get('url')) return null;
+  const sm = SMART.find(d => h === d || h.endsWith('.' + d)) || (h === 'tunecore.co.jp' && p.startsWith('/to/') ? 'tunecore' : null);
+  if (sm) return {kind:'smart', key:'sl:' + h + p, url:raw, label:'配信リンク'};
+  const tk = TICKET.find(([d]) => h === d || h.endsWith('.' + d));
+  if (tk && p.length > 1) return {kind:'ticket', key:'tk:' + h + p + x.search, url:raw, label:tk[1]};
+  if (h === 'github.com' && (m = p.match(/^\/([\w.-]+)\/([\w.-]+)/)) && !/^(features|topics|about|login|orgs|sponsors|marketplace|settings)$/.test(m[1]))
+    return {kind:'ref', key:'gh:' + m[1] + '/' + m[2], url:`https://github.com/${m[1]}/${m[2]}`, label:'GitHub・' + m[2]};
+  if (h === 'arxiv.org' && (m = p.match(/\/(?:abs|pdf|html)\/([\d.]+)/))) return {kind:'ref', key:'ax:' + m[1], url:'https://arxiv.org/abs/' + m[1], label:'arXiv・' + m[1]};
+  if (h === 'huggingface.co' && (m = p.match(/^\/((?:spaces|datasets)\/)?([\w.-]+\/[\w.-]+)/)) && !/^(docs|blog|papers|learn|models|join|login)\//.test(m[2]))
+    return {kind:'ref', key:'hf:' + p, url:'https://huggingface.co' + p, label:'Hugging Face'};
+  return null;
+}
+function collect(urls, base, selfKey) {
+  const seen = new Set(), out = [];
+  for (let u of urls) {
+    if (!u) continue;
+    try { u = new URL(u.replace(/&amp;/g, '&'), base).href; } catch { continue; }
+    if (u.startsWith('//')) u = 'https:' + u;
+    const c = classify(u);
+    if (!c || seen.has(c.key) || c.key === selfKey) continue;
+    seen.add(c.key); out.push(c);
+  }
+  return out;
+}
+
+/* ---------- 記事の取得 ---------- */
+const JINA = 'https://r.jina.ai/';
+async function get(url, opt = {}, ms = 45000) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, {...opt, signal:ac.signal});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r;
+  } finally { clearTimeout(t); }
+}
+const jinaHeaders = extra => ({...extra, ...(db.settings.jinaKey ? {Authorization:'Bearer ' + db.settings.jinaKey} : {})});
+
+function fromHtml(html, base) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const meta = n => doc.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.getAttribute('content')?.trim() || '';
+  const out = {
+    title: meta('og:title') || meta('twitter:title') || doc.querySelector('title')?.textContent.trim() || doc.querySelector('h1')?.textContent.trim() || '',
+    desc: meta('og:description') || meta('description') || meta('twitter:description'),
+    image: meta('og:image') || meta('twitter:image'),
+    finalUrl: doc.querySelector('link[rel=canonical]')?.getAttribute('href') || meta('og:url') || '',
+    site: meta('og:site_name')
+  };
+  try { if (out.image) out.image = new URL(out.image, base).href; } catch { out.image = ''; }
+  // 本文以外（ナビ・関連記事・サイドバー）を外してから集める
+  doc.querySelectorAll('nav,footer,aside,header,[role=navigation],[class*=sidebar],[id*=sidebar],[class*=related],[class*=ranking],[class*=recommend],[class*=footer],[class*=share]').forEach(e => e.remove());
+  const root = doc.querySelector('article') || doc.querySelector('main') || doc.body || doc;
+  const urls = [];
+  root.querySelectorAll('iframe,a,[data-src],[data-lazy-src],blockquote[cite],lite-youtube,[data-youtube-id]').forEach(e => {
+    ['src','data-src','data-lazy-src','href','cite'].forEach(a => { const v = e.getAttribute(a); if (v) urls.push(v); });
+    const vid = e.getAttribute('videoid') || e.getAttribute('data-youtube-id');
+    if (vid) urls.push('https://youtu.be/' + vid);
+  });
+  let links = collect(urls, base);
+  if (!links.some(l => l.kind === 'yt')) {
+    // 埋め込みがスクリプト内にしか無いサイト向け：生HTMLからYouTube IDを拾う
+    const ids = [...html.matchAll(/(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})/g)].map(m => 'https://youtu.be/' + m[1]);
+    links = collect([...ids, ...links.map(l => l.url)], base);
+  }
+  out.links = links;
+  return out;
+}
+function fromMarkdown(md, base) {
+  const title = (md.match(/^Title:\s*(.+)$/m) || [])[1] || '';
+  const body = md.split(/^Markdown Content:\s*$/m)[1] || md;
+  const desc = (body.split('\n').map(s => s.trim()).find(s => s.length > 40 && !/^[!\[#|>-]/.test(s)) || '').slice(0, 300);
+  const image = (body.match(/!\[[^\]]*\]\((https?:[^)\s]+)\)/) || [])[1] || '';
+  return {title, desc, image, finalUrl:(md.match(/^URL Source:\s*(\S+)/m) || [])[1] || '', links:collect(extractUrls(body), base)};
+}
+async function fetchPage(url) {
+  try {
+    const html = await (await get(JINA + url, {headers:jinaHeaders({'X-Return-Format':'html'})})).text();
+    if (/<html|<body|<meta|<div/i.test(html)) return fromHtml(html, url);
+    throw new Error('not html');
+  } catch (e1) {
+    const md = await (await get(JINA + url, {headers:jinaHeaders({})})).text();
+    return fromMarkdown(md, url);
+  }
+}
+async function fetchTweet(id, url) {
+  const pack = (name, sn, text, image, extra) => ({
+    title: `${name}${sn ? ' (@' + sn + ')' : ''}`, desc: text, image, site:'X',
+    raw: [...extractUrls(text), ...extra]
+  });
+  try {
+    const j = await (await get('https://api.fxtwitter.com/status/' + id, {}, 20000)).json();
+    const t = j.tweet; if (!t) throw 0;
+    const facets = (t.raw_text?.facets || []).filter(f => f.type === 'url').map(f => f.replacement || f.original || '');
+    const quote = t.quote ? [t.quote.url, ...extractUrls(t.quote.text)] : [];
+    const img = t.media?.photos?.[0]?.url || t.media?.videos?.[0]?.thumbnail_url || t.media?.all?.[0]?.thumbnail_url || '';
+    return pack(t.author?.name || '', t.author?.screen_name || '', t.text || '', img, [...facets, ...quote, t.card?.url || '']);
+  } catch {}
+  try {
+    const t = await (await get('https://api.vxtwitter.com/i/status/' + id, {}, 20000)).json();
+    const img = (t.media_extended || []).map(m => m.type === 'image' ? m.url : m.thumbnail_url).find(Boolean) || '';
+    return pack(t.user_name || '', t.user_screen_name || '', t.text || '', img, t.qrt ? [t.qrt.text || ''] : []);
+  } catch {}
+  const md = await (await get(JINA + url, {headers:jinaHeaders({})})).text();
+  const r = fromMarkdown(md, url);
+  return {title:r.title, desc:r.desc, image:'', site:'X', raw:extractUrls((md.split(/^Markdown Content:\s*$/m)[1] || md).slice(0, 4000))};
+}
+async function ytTitles(links) {
+  for (const l of links.filter(l => l.kind === 'yt' && !l.title).slice(0, 10)) {
+    try {
+      const j = await (await get('https://noembed.com/embed?url=' + encodeURIComponent(l.url), {}, 12000)).json();
+      if (j.title) { l.title = j.title; l.author = j.author_name || ''; }
+    } catch {}
+  }
+}
+
+const queue = []; let busy = false;
+function enqueue(id) { if (!queue.includes(id)) queue.push(id); pump(); }
+async function pump() {
+  if (busy) return; busy = true;
+  while (queue.length) {
+    const id = queue.shift();
+    const it = db.items.find(i => i.id === id);
+    if (it && it.url) await enrich(it);
+  }
+  busy = false;
+}
+async function enrich(it) {
+  it.data = {...(it.data || {}), state:'loading', err:''}; save(); updateCard(it);
+  try {
+    let d;
+    const self = classify(it.url);
+    const tid = tweetId(it.url);
+    if (self && self.kind === 'yt') {
+      d = {title:'', desc:'', image:'', links:[self], site:'YouTube'};
+    } else if (tid) {
+      const t = await fetchTweet(tid, it.url);
+      const links = collect(t.raw, it.url);
+      d = {title:t.title, desc:t.desc, image:t.image, site:'X', links};
+      // ポスト内の記事リンクを1つだけ読みに行き、そこに埋まった動画なども拾う
+      const ext = t.raw.find(u => { const h = host(u); return h && !classify(u) && !/(^|\.)(x|twitter)\.com$|twimg\.com$|^pic\.x\.com$/.test(h); });
+      if (ext) {
+        try {
+          const a = await fetchPage(ext);
+          d.article = {title:a.title || host(ext), url:a.finalUrl || ext};
+          d.links = collect([...links.map(l => l.url), ...a.links.map(l => l.url)], it.url);
+          if (!d.image) d.image = a.image;
+        } catch { d.article = {title:host(ext), url:ext}; }
+      }
+    } else {
+      d = await fetchPage(it.url);
+      if (self) d.links = collect([self.url, ...d.links.map(l => l.url)], it.url);
+    }
+    await ytTitles(d.links);
+    if (self && self.kind === 'yt' && d.links[0]?.title) { d.title = d.links[0].title; d.desc = d.links[0].author || ''; }
+    it.data = {...d, state:'ok', err:'', at:Date.now()};
+  } catch (e) {
+    it.data = {...(it.data || {}), state:'error', err: e?.name === 'AbortError' ? '時間切れ' : (e?.message || '取得失敗')};
+  }
+  save(); updateCard(it); renderTabs();
+}
+
+/* ---------- 表示 ---------- */
+const playing = new Set(), expanded = new Set();
+let q = '';
+const xUser = u => { try { const s = new URL(u).pathname.split('/')[1]; return s && s !== 'i' ? '@' + s + ' のポスト' : 'Xのポスト'; } catch { return 'Xのポスト'; } };
+const titleOf = it => it.data?.title || it.shareTitle || it.shareText?.replace(URL_RE, '').trim() || (tweetId(it.url) ? xUser(it.url) : it.url) || '（無題）';
+function dayLabel(ms) {
+  const d = new Date(ms), t = new Date(); t.setHours(0,0,0,0);
+  const d0 = new Date(d); d0.setHours(0,0,0,0);
+  const diff = Math.round((t - d0) / 864e5);
+  if (diff === 0) return '今日'; if (diff === 1) return '昨日';
+  return `${d.getMonth() + 1}月${d.getDate()}日` + (d.getFullYear() !== t.getFullYear() ? `（${d.getFullYear()}年）` : '');
+}
+const hm = ms => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+function cardHtml(it) {
+  const th = themeOf(it.theme), d = it.data || {};
+  const link = d.finalUrl && /^https?:/.test(d.finalUrl) ? d.finalUrl : it.url;
+  const site = d.site || host(link);
+  const yts = (d.links || []).filter(l => l.kind === 'yt');
+  const others = (d.links || []).filter(l => l.kind !== 'yt').sort((a, b) => KINDS[a.kind].o - KINDS[b.kind].o);
+  const showAll = expanded.has(it.id), ytShown = showAll ? yts : yts.slice(0, 3);
+  const pic = d.image && !yts.length ? `<img class="pic" src="${esc(d.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const ttl = it.url ? `<a class="ttl" href="${esc(link)}" target="_blank" rel="noopener">${esc(titleOf(it))}</a>` : `<span class="ttl">${esc(titleOf(it))}</span>`;
+  const desc = d.desc && d.desc !== titleOf(it) ? `<p class="desc">${esc(d.desc)}</p>` : '';
+  const ytHtml = ytShown.map(l => playing.has(it.id + ':' + l.id)
+    ? `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(l.id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(l.title || 'YouTube')}"></iframe></div>`
+    : `<div class="yt"><button class="yt-thumb" data-act="play" data-vid="${esc(l.id)}" aria-label="ここで再生" style="background-image:url('https://i.ytimg.com/vi/${esc(l.id)}/mqdefault.jpg')">${ICON.play}</button>
+       <div class="yt-info"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || 'YouTube動画')}</a>${l.author ? `<span>${esc(l.author)}</span>` : ''}</div></div>`).join('');
+  const moreBtn = yts.length > 3 ? `<button class="more" data-act="expand">${showAll ? '折りたたむ' : `ほか${yts.length - 3}本の動画`}</button>` : '';
+  const chips = others.map(l => `<a class="chip" style="--k:${KINDS[l.kind].c}" href="${esc(l.url)}" target="_blank" rel="noopener"><b></b>${esc(l.label || KINDS[l.kind].label)}</a>`).join('');
+  let state = '';
+  if (d.state === 'loading') state = `<div class="state"><span class="spin"></span>記事を読み込み中…</div>`;
+  else if (d.state === 'error') state = `<div class="state err">内容を取得できませんでした（${esc(d.err)}）<button class="linkbtn" data-act="reload">もう一度</button></div>`;
+  else if (d.state === 'ok' && !d.links?.length && it.url) state = `<div class="state">動画や配信のリンクは見つかりませんでした</div>`;
+  return `<article class="card${it.done ? ' done' : ''}" data-id="${esc(it.id)}">
+    <div class="meta"><span class="tag" style="--c:${esc(th.color)}">${esc(th.name)}</span><span class="site">${esc(site)}</span><span class="when">${hm(it.added)}</span></div>
+    <div class="head"><div class="tx">${ttl}${desc}</div>${pic}</div>
+    ${d.article ? `<p class="via">リンク先：<a href="${esc(d.article.url)}" target="_blank" rel="noopener">${esc(d.article.title)}</a></p>` : ''}
+    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}
+    ${ytHtml || moreBtn ? `<div class="media">${ytHtml}${moreBtn}</div>` : ''}
+    ${chips ? `<div class="chips">${chips}</div>` : ''}
+    ${state}
+    <div class="acts">
+      <button class="done-btn" data-act="done">${it.done ? ICON.undo + '未読に戻す' : ICON.check + '済みにする'}</button>
+      <button class="ib" data-act="move" aria-label="テーマを変える" title="テーマを変える">${ICON.move}</button>
+      <button class="ib" data-act="note" aria-label="メモ" title="メモ">${ICON.note}</button>
+      ${it.url ? `<button class="ib" data-act="reload" aria-label="再取得" title="再取得">${ICON.reload}</button>` : ''}
+      <button class="ib" data-act="del" aria-label="削除" title="削除">${ICON.trash}</button>
+    </div>
+  </article>`;
+}
+function visible() {
+  const {tab, seg} = db.settings, qq = q.toLowerCase();
+  return db.items.filter(it =>
+    (tab === 'all' || it.theme === tab) &&
+    (seg === 'all' || (seg === 'done') === !!it.done) &&
+    (!qq || [titleOf(it), it.note, it.url, it.data?.desc, it.data?.site].join(' ').toLowerCase().includes(qq))
+  ).sort((a, b) => b.added - a.added);
+}
+function renderTabs() {
+  const cnt = id => db.items.filter(i => !i.done && (id === 'all' || i.theme === id)).length;
+  const tab = db.settings.tab;
+  $('#tabs').innerHTML = [{id:'all', name:'すべて', color:'#16161a'}, ...db.themes].map(t =>
+    `<button class="tab${t.id === 'all' ? ' all' : ''}" role="tab" data-tab="${esc(t.id)}" aria-selected="${tab === t.id}" style="--c:${esc(t.id === 'all' ? 'var(--ink)' : t.color)}">${t.id === 'all' ? '' : '<span class="dot"></span>'}${esc(t.name)}<span class="n">${cnt(t.id)}</span></button>`).join('');
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === db.settings.seg));
+}
+function render() {
+  renderTabs();
+  const list = visible();
+  if (!list.length) {
+    const th = db.settings.tab === 'all' ? '' : `「${themeOf(db.settings.tab).name}」に`;
+    $('#list').innerHTML = q ? `<div class="empty"><b>見つかりません</b>別の言葉で探してみてください</div>`
+      : db.settings.seg === 'done' ? `<div class="empty"><b>済みはまだありません</b>見終わったら「済みにする」を押すとここに移ります</div>`
+      : `<div class="empty"><b>${th}未読はありません</b>XやGoogleの記事で「共有」→「あとで箱」を選ぶと、ここにたまります</div>`;
+    return;
+  }
+  let last = '', html = '';
+  for (const it of list) { const dl = dayLabel(it.added); if (dl !== last) { html += `<div class="day">${dl}</div>`; last = dl; } html += cardHtml(it); }
+  $('#list').innerHTML = html;
+}
+function updateCard(it) {
+  const el = document.querySelector(`.card[data-id="${CSS.escape(it.id)}"]`);
+  if (el) el.outerHTML = cardHtml(it);
+}
+
+/* ---------- シート ---------- */
+let pending = null, sheetMode = '';
+function openSheet(html, mode) {
+  sheetMode = mode; $('#sheet').innerHTML = html; $('#scrim').hidden = false;
+  setTimeout(() => $('#sheet').querySelector('[autofocus]')?.focus(), 50);
+}
+function closeSheet() { $('#scrim').hidden = true; $('#sheet').innerHTML = ''; pending = null; sheetMode = ''; }
+$('#scrim').addEventListener('click', e => { if (e.target.id === 'scrim') closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#scrim').hidden) closeSheet(); });
+
+function themeButtons(cur) {
+  return `<div class="tgrid">${db.themes.map(t => `<button class="tbtn${t.id === cur ? ' cur' : ''}" data-pick="${esc(t.id)}" style="--c:${esc(t.color)}"><span>${esc(t.name)}</span><small>${db.items.filter(i => !i.done && i.theme === t.id).length}件</small></button>`).join('')}</div>
+    <div class="newt"><input id="newTheme" placeholder="新しいテーマ名" maxlength="20" enterkeyhint="done"><button class="btn" data-act="newTheme">作って入れる</button></div>`;
+}
+function findDup(url) {
+  if (!url) return null; const k = normKey(url);
+  return db.items.find(i => normKey(i.url) === k || (i.data?.finalUrl && normKey(i.data.finalUrl) === k));
+}
+function openShare(p) {
+  pending = p;
+  const dup = findDup(p.url);
+  const title = p.title || p.text.replace(URL_RE, '').trim() || p.url || p.text;
+  openSheet(`<h2>どのテーマに入れる？</h2>
+    <div class="preview"><b>${esc(title || '（タイトルなし）')}</b>${p.url ? `<span>${esc(p.url)}</span>` : ''}</div>
+    ${dup ? `<p class="dup">同じ記事が「${esc(themeOf(dup.theme).name)}」に入っています。選び直すとそちらへ移して未読に戻します。</p>` : ''}
+    <label class="fld">メモ（任意）<input id="shareNote" maxlength="200" placeholder="例：金曜の夜に聴く"></label>
+    ${themeButtons(db.settings.last)}
+    <button class="btn wide" data-act="close">キャンセル</button>`, 'share');
+}
+function openAdd() {
+  openSheet(`<h2>URLを追加</h2>
+    <label class="fld">URL<input id="addUrl" type="url" inputmode="url" placeholder="https://…" autofocus></label>
+    <label class="fld">メモ（任意）<input id="shareNote" maxlength="200"></label>
+    <p class="small" style="margin:-4px 0 12px">入れるテーマを押すと保存します</p>
+    ${themeButtons(db.settings.last)}
+    <button class="btn wide" data-act="close">キャンセル</button>`, 'add');
+}
+function commit(themeId) {
+  let p = pending;
+  const note = $('#shareNote')?.value.trim() || '';
+  if (sheetMode === 'add') {
+    const v = $('#addUrl').value.trim(); const u = extractUrls(v)[0];
+    if (!u) { $('#addUrl').focus(); toast('URLを入れてください'); return; }
+    p = {title:'', text:v, url:u};
+  }
+  if (sheetMode === 'move') {
+    const it = db.items.find(i => i.id === p.id); if (!it) return closeSheet();
+    it.theme = themeId; save(); closeSheet(); toast(`「${themeOf(themeId).name}」に移しました`); render(); return;
+  }
+  db.settings.last = themeId;
+  const dup = findDup(p.url);
+  let it;
+  if (dup) {
+    it = dup; it.theme = themeId; it.done = false; it.added = Date.now(); if (note) it.note = note;
+  } else {
+    it = {id:uid(), theme:themeId, url:p.url, shareTitle:p.title, shareText:p.text, note, added:Date.now(), done:false, data:{state:p.url ? 'loading' : 'ok', links:[]}};
+    db.items.push(it);
+  }
+  db.settings.tab = themeId; db.settings.seg = 'todo';
+  save(); closeSheet(); render();
+  toast(`「${themeOf(themeId).name}」に入れました`);
+  if (it.url && (!dup || it.data?.state !== 'ok')) enqueue(it.id);
+  scrollTo({top:0});
+}
+function addTheme(name) {
+  name = name.trim(); if (!name) return null;
+  const ex = db.themes.find(t => t.name === name); if (ex) return ex.id;
+  const used = new Set(db.themes.map(t => t.color));
+  const t = {id:'t-' + uid(), name, color:PALETTE.find(c => !used.has(c)) || PALETTE[db.themes.length % PALETTE.length]};
+  db.themes.push(t); save(); return t.id;
+}
+
+$('#sheet').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pick) return commit(b.dataset.pick);
+  const act = b.dataset.act;
+  if (act === 'close') return closeSheet();
+  if (act === 'newTheme') { const id = addTheme($('#newTheme').value); if (!id) { $('#newTheme').focus(); return; } return commit(id); }
+  if (act === 'saveNote') { const it = db.items.find(i => i.id === pending.id); if (it) { it.note = $('#noteIn').value.trim(); save(); updateCard(it); } return closeSheet(); }
+  settingsClick(b, act);
+});
+$('#sheet').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'newTheme') { e.preventDefault(); $('#sheet [data-act=newTheme]').click(); }
+  if (e.target.id === 'noteIn') { e.preventDefault(); $('#sheet [data-act=saveNote]').click(); }
+});
+
+/* ---------- 設定 ---------- */
+let armed = '';
+function settingsHtml() {
+  const doneN = db.items.filter(i => i.done).length;
+  return `<h2>設定</h2>
+    <h3>テーマ</h3>
+    ${db.themes.map((t, i) => `<div class="row" data-tid="${esc(t.id)}">
+      <button class="sw" style="--c:${esc(t.color)}" data-act="color" aria-label="色を変える"></button>
+      <input value="${esc(t.name)}" data-act="rename" maxlength="20" aria-label="テーマ名">
+      <button class="ib" data-act="up" aria-label="上へ" ${i === 0 ? 'disabled' : ''}><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button class="ib${armed === 'del:' + t.id ? ' warn' : ''}" data-act="tdel" aria-label="削除" style="${armed === 'del:' + t.id ? 'color:var(--danger)' : ''}">${ICON.trash}</button>
+    </div>`).join('')}
+    ${armed.startsWith('del:') ? `<p class="small" style="color:var(--danger)">もう一度押すと削除します。中の記事は「${esc(db.themes.find(t => 'del:' + t.id !== armed)?.name || '')}」へ移ります。</p>` : ''}
+    <div class="newt"><input id="setNewTheme" placeholder="テーマを追加（例：映画）" maxlength="20"><button class="btn" data-act="setAdd">追加</button></div>
+    <p class="small">色の四角を押すと色が変わります。</p>
+
+    <h3>記事の読み込み</h3>
+    <label class="fld">Jina Reader APIキー（任意）<input id="jkey" value="${esc(db.settings.jinaKey)}" placeholder="なしでも1分20件まで使えます" autocomplete="off"></label>
+    <p class="small">記事の中身は Jina Reader（r.jina.ai）経由で読み、Xのポストは FxTwitter を使います。共有したURLだけがこれらのサービスに送られます。</p>
+
+    <h3>バックアップ</h3>
+    <div class="btns"><button class="btn" data-act="export">書き出す</button><button class="btn" data-act="import">読み込む</button>
+      <button class="btn warn" data-act="clearDone">${armed === 'clear' ? 'もう一度押すと削除' : `済みを全削除（${doneN}件）`}</button></div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <p class="small">データはこのスマホのブラウザの中だけに保存されます。アプリを消すと消えるので、ときどき書き出してください。全${db.items.length}件。</p>
+    <button class="btn pri wide" data-act="close">閉じる</button>`;
+}
+function openSettings() { armed = ''; openSheet(settingsHtml(), 'settings'); }
+function rerenderSettings() { const y = $('#sheet').scrollTop; $('#sheet').innerHTML = settingsHtml(); $('#sheet').scrollTop = y; }
+function settingsClick(b, act) {
+  if (sheetMode !== 'settings') return;
+  const tid = b.closest('[data-tid]')?.dataset.tid, t = db.themes.find(x => x.id === tid);
+  if (act !== 'tdel' && act !== 'clearDone') armed = '';
+  if (act === 'color' && t) { t.color = PALETTE[(PALETTE.indexOf(t.color) + 1) % PALETTE.length]; save(); render(); rerenderSettings(); }
+  if (act === 'up' && t) { const i = db.themes.indexOf(t); if (i > 0) { db.themes.splice(i, 1); db.themes.splice(i - 1, 0, t); save(); render(); rerenderSettings(); } }
+  if (act === 'tdel' && t) {
+    if (db.themes.length === 1) { toast('テーマは1つ以上必要です'); return; }
+    if (armed !== 'del:' + t.id) { armed = 'del:' + t.id; rerenderSettings(); return; }
+    const to = db.themes.find(x => x.id !== t.id);
+    db.items.forEach(i => { if (i.theme === t.id) i.theme = to.id; });
+    db.themes = db.themes.filter(x => x.id !== t.id);
+    if (db.settings.tab === t.id) db.settings.tab = 'all';
+    if (db.settings.last === t.id) db.settings.last = to.id;
+    armed = ''; save(); render(); rerenderSettings(); toast(`「${t.name}」を削除しました`);
+  }
+  if (act === 'setAdd') { if (addTheme($('#setNewTheme').value)) { render(); rerenderSettings(); } }
+  if (act === 'export') {
+    const blob = new Blob([JSON.stringify(db, null, 1)], {type:'application/json'});
+    const a = document.createElement('a'); const d = new Date();
+    a.href = URL.createObjectURL(blob); a.download = `atobako-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  if (act === 'import') $('#importFile').click();
+  if (act === 'clearDone') {
+    if (armed !== 'clear') { armed = 'clear'; rerenderSettings(); return; }
+    const n = db.items.filter(i => i.done).length; db.items = db.items.filter(i => !i.done);
+    armed = ''; save(); render(); rerenderSettings(); toast(`済み${n}件を削除しました`);
+  }
+}
+$('#sheet').addEventListener('change', e => {
+  if (sheetMode !== 'settings') return;
+  if (e.target.dataset.act === 'rename') {
+    const t = db.themes.find(x => x.id === e.target.closest('[data-tid]').dataset.tid);
+    const v = e.target.value.trim(); if (t && v) { t.name = v; save(); render(); } else e.target.value = t?.name || '';
+  }
+  if (e.target.id === 'jkey') { db.settings.jinaKey = e.target.value.trim(); save(); toast('保存しました'); }
+  if (e.target.id === 'importFile') {
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then(txt => {
+      const d = JSON.parse(txt); if (!Array.isArray(d.items) || !Array.isArray(d.themes)) throw 0;
+      const have = new Set(db.items.map(i => i.id));
+      d.themes.forEach(t => { if (!db.themes.some(x => x.id === t.id)) db.themes.push(t); });
+      const add = d.items.filter(i => !have.has(i.id)); db.items.push(...add);
+      save(); render(); rerenderSettings(); toast(`${add.length}件を読み込みました`);
+    }).catch(() => toast('このファイルは読み込めません'));
+  }
+});
+
+/* ---------- 一覧の操作 ---------- */
+let lastDeleted = null;
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const card = b.closest('.card'); const it = db.items.find(i => i.id === card?.dataset.id); if (!it) return;
+  const act = b.dataset.act;
+  if (act === 'play') { playing.add(it.id + ':' + b.dataset.vid); updateCard(it); }
+  if (act === 'expand') { expanded.has(it.id) ? expanded.delete(it.id) : expanded.add(it.id); updateCard(it); }
+  if (act === 'done') {
+    it.done = !it.done; it.doneAt = Date.now(); save();
+    if (db.settings.seg === 'all') updateCard(it); else render();
+    renderTabs();
+    toast(it.done ? '済みにしました' : '未読に戻しました', '元に戻す', () => { it.done = !it.done; save(); render(); });
+  }
+  if (act === 'move') { pending = {id:it.id}; openSheet(`<h2>テーマを変える</h2>${themeButtons(it.theme)}<button class="btn wide" data-act="close">キャンセル</button>`, 'move'); pending = {id:it.id}; }
+  if (act === 'note') { openSheet(`<h2>メモ</h2><label class="fld">${esc(titleOf(it))}<input id="noteIn" value="${esc(it.note || '')}" maxlength="200" autofocus enterkeyhint="done"></label><div class="btns"><button class="btn pri" data-act="saveNote">保存</button><button class="btn" data-act="close">やめる</button></div>`, 'note'); pending = {id:it.id}; }
+  if (act === 'reload') enqueue(it.id);
+  if (act === 'del') {
+    const idx = db.items.indexOf(it); db.items.splice(idx, 1); lastDeleted = it; save(); render();
+    toast('削除しました', '元に戻す', () => { db.items.push(lastDeleted); save(); render(); });
+  }
+});
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; db.settings.tab = b.dataset.tab; save(); render(); });
+$('#seg').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; db.settings.seg = b.dataset.s; save(); render(); });
+$('#bSearch').addEventListener('click', () => { const r = $('#searchRow'); r.hidden = !r.hidden; if (!r.hidden) $('#q').focus(); else { q = ''; $('#q').value = ''; render(); } });
+$('#q').addEventListener('input', e => { q = e.target.value.trim(); render(); });
+$('#bSet').addEventListener('click', openSettings);
+$('#fab').addEventListener('click', openAdd);
+
+let toastTimer;
+function toast(msg, btn, fn) {
+  $('#toastMsg').textContent = msg; const b = $('#toastBtn');
+  b.hidden = !btn; b.textContent = btn || ''; b.onclick = () => { fn?.(); $('#toast').hidden = true; };
+  $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, btn ? 5000 : 2500);
+}
+
+/* ---------- 起動：共有されてきたか？ ---------- */
+render();
+const sp = new URLSearchParams(location.search);
+if (sp.has('url') || sp.has('text') || sp.has('title')) {
+  const text = sp.get('text') || '', title = (sp.get('title') || '').trim();
+  const url = (sp.get('url') && extractUrls(sp.get('url'))[0]) || extractUrls(text)[0] || extractUrls(title)[0] || '';
+  history.replaceState(null, '', location.pathname);
+  openShare({title: title.replace(URL_RE, '').trim(), text, url});
+}
+// 取得途中でアプリが閉じられたものを再開
+db.items.filter(i => i.url && i.data?.state === 'loading').forEach(i => enqueue(i.id));
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
