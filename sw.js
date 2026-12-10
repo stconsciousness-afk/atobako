@@ -1,5 +1,5 @@
 // あとで箱 service worker: アプリ本体だけをキャッシュし、オフラインでも開けるようにする
-const CACHE = 'atobako-v3';
+const CACHE = 'atobako-v4';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

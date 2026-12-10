@@ -94,6 +94,14 @@ main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
 .chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:999px;font-size:13px;font-weight:700;
   text-decoration:none;border:1px solid var(--line);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .chip b{width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
+.chip.srch{border-style:dashed;font-weight:500}
+.chip.srch svg{width:15px;height:15px;color:var(--k)}
+.find{margin-top:10px;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
+.find b{color:var(--ink);font-weight:700}
+.cand{font-style:normal;display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:0 5px;margin-right:4px;background:var(--soft);color:var(--mute);vertical-align:1px}
+.tog{display:flex;flex-wrap:wrap;gap:8px}
+.tog button{height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
+.tog button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
 .state{margin-top:10px;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .state.err{color:var(--danger)}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mute);animation:sp 1s linear infinite}
@@ -101,9 +109,9 @@ main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .linkbtn{font-weight:700;text-decoration:underline;font-size:13px;color:inherit;min-height:32px}
 .acts{display:flex;align-items:center;gap:2px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
-.acts .done-btn{height:40px;padding:0 12px;border-radius:10px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;margin-right:auto}
+.acts .done-btn{height:40px;padding:0 8px;white-space:nowrap;border-radius:10px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;margin-right:auto}
 .acts .done-btn:hover,.acts .ib:hover{background:var(--soft)}
-.acts .ib{width:42px;height:40px;color:var(--mute)}
+.acts .ib{width:36px;height:40px;color:var(--mute)}
 
 .empty{text-align:center;color:var(--mute);padding:48px 16px;font-size:15px}
 .empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
@@ -187,6 +195,8 @@ const ICON = {
   note:'<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   reload:'<svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
   trash:'<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  find:'<svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 7.5v6M7.5 10.5h6"/></svg>',
   play:'<svg viewBox="0 0 48 48"><rect x="2" y="9" width="44" height="30" rx="9" fill="#ff0033"/><path d="M20 17v14l12-7z" fill="#fff"/></svg>'
 };
 
@@ -202,6 +212,7 @@ const defaults = () => ({
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { db = defaults(); }
 if (!db.themes?.length) db.themes = defaults().themes;
+db.themes.forEach(t => { if (t.autoFind === undefined) t.autoFind = t.name === '新譜'; });
 db.items ||= []; db.settings = {...defaults().settings, ...(db.settings || {})};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('保存できませんでした（容量不足の可能性）'); } scheduleSync(); };
 const themeOf = id => db.themes.find(t => t.id === id) || db.themes[0];
@@ -412,6 +423,138 @@ async function enrich(it) {
     it.data = {...(it.data || {}), state:'error', err: e?.name === 'AbortError' ? '時間切れ' : (e?.message || '取得失敗')};
   }
   save(); updateCard(it); renderTabs();
+  if (it.data.state === 'ok' && it.url && themeOf(it.theme).autoFind && !hasMedia(it.data)) await findMedia(it);
+}
+
+/* ---------- リンクが無いときに探す ----------
+   ① 投稿からアーティスト名と作品名を取り出す（GeminiのAPIキーがあればAI、なければ書き方の決まりから推定）
+   ② YouTube と Bandcamp の検索結果を Jina Reader 経由で読み、名前が合うものだけを「候補」として付ける */
+const MEDIA = new Set(['yt','bandcamp','spotify','apple','amazon','soundcloud','smart']);
+const hasMedia = d => (d?.links || []).some(l => MEDIA.has(l.kind) && !l.found);
+const norm = s => String(s || '').normalize('NFKC').toLowerCase();
+const cleanText = s => String(s || '').replace(URL_RE, ' ').replace(/@\w+/g, ' ').replace(/#/g, ' ')
+  .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ').replace(/[ \t　]+/g, ' ').trim();
+const TRAIL_JA = /(\s+|[、,・:：\-–—|｜]|が|の|は|より|による|から|を|ニュー|ファースト|セカンド|フル|ミニ|アルバム|シングル|新曲|楽曲|ミュージックビデオ|作品|配信|デジタル|リリース|発売|最新作|新作|ライブ)$/;
+const TRAIL_EN = /\s*\b(new|1st|2nd|3rd|\d+th|debut|full-length|album|ep|single|mv|music video|release|live|official)$/i;
+function guessQuery(it) {
+  const d = it.data || {}, isTweet = !!tweetId(it.url);
+  const raw = cleanText([isTweet ? d.desc : titleOf(it), isTweet ? '' : d.desc, d.article?.title, it.shareText].filter(Boolean).join('\n'));
+  const author = isTweet ? String(d.title || '').replace(/\s*\(@\w+\)$/, '').trim() : '';
+  let artist = '', release = '';
+  const qm = raw.match(/[『「"“‘]([^』」"”’\n]{1,80})[』」"”’]/);
+  if (qm) {
+    release = qm[1].trim();
+    let s = raw.slice(0, qm.index).split(/[\n。！!？?]/).pop();
+    const verb = s.match(/^(.{1,60}?)\s+(?:(?:have|has|will|are|is)\s+)?(?:announced?|announces|released?|releases|shared?|shares|dropped|drops?|unveil(?:ed|s)?|revealed?|premiered?|returns?|returned)\b/i);
+    if (verb) s = verb[1];
+    for (let i = 0; i < 15; i++) { const t = s.replace(TRAIL_JA, '').replace(TRAIL_EN, ''); if (t === s) break; s = t; }
+    artist = s.split(/[、,]/).pop().trim();
+  } else {
+    const line = raw.split('\n').map(s => s.trim()).find(s => /^.{1,60}?\s[-–—\/]\s.{1,80}$/.test(s));
+    if (line) { const m = line.match(/^(.{1,60}?)\s[-–—\/]\s(.{1,80})$/); artist = m[1]; release = m[2]; }
+    else { const en = raw.match(/^(.{1,60}?)\s+(?:have|has|are|is)\s+(?:announced|released|shared|dropped|unveiled|revealed|premiered|streaming|returned|back)/im); if (en) artist = en[1]; }
+  }
+  if (!artist && author && !/(news|ニュース|ナタリー|natalie|magazine|マガジン|info|編集部|records|レコード|official site)/i.test(author)) artist = author;
+  artist = artist.trim().slice(0, 60); release = release.trim().slice(0, 80);
+  const q = (artist || release) ? [artist, release].filter(Boolean).join(' ') : raw.split('\n')[0].slice(0, 60);
+  return {artist, release, q:q.trim(), via:'guess'};
+}
+async function aiQuery(it) {
+  const key = db.settings.geminiKey; if (!key) return null;
+  const d = it.data || {};
+  const text = [titleOf(it), d.desc, d.article?.title, it.shareText].filter(Boolean).join('\n').slice(0, 2000);
+  const prompt = '次の投稿・記事で紹介されている音楽作品について、アーティスト名と作品名（アルバム・EP・シングル・曲名）を抜き出してください。' +
+    'JSONだけを返してください：{"artist":"","release":""}。複数あれば中心の1つ。表記は原文どおり。わからない項目は空文字。\n---\n' + text;
+  let lastErr;
+  for (const model of ['gemini-flash-latest', 'gemini-flash-lite-latest']) {
+    try {
+      const r = await get(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({contents:[{parts:[{text:prompt}]}], generationConfig:{responseMimeType:'application/json', temperature:0}})
+      }, 30000);
+      const j = await r.json();
+      const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
+      const o = JSON.parse(t);
+      const artist = String(o.artist || '').trim().slice(0, 60), release = String(o.release || '').trim().slice(0, 80);
+      if (!artist && !release) return null;
+      return {artist, release, q:[artist, release].filter(Boolean).join(' '), via:'ai'};
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+const words = s => norm(s).replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(w => w.length >= 2 || /[^\x00-\x7f]/.test(w));
+function nameHit(text, name) {
+  const ws = words(name); if (!ws.length) return false;
+  const t = ' ' + norm(text).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ';
+  return ws.filter(w => t.includes(w)).length >= Math.ceil(ws.length * 0.6);
+}
+const matches = (text, f) => (f.artist || f.release) ? (nameHit(text, f.artist) || nameHit(text, f.release)) : nameHit(text, f.q);
+async function viaJina(url) { return (await get(JINA + url, {headers:jinaHeaders({'X-Return-Format':'html'})}, 40000)).text(); }
+async function searchYouTube(f) {
+  const html = await viaJina('https://www.youtube.com/results?search_query=' + encodeURIComponent(f.q));
+  const ids = [...new Set([...html.matchAll(/(?:"videoId":"|watch\?v=|\/vi\/)([\w-]{11})/g)].map(m => m[1]))].slice(0, 6);
+  // 作品名まで合う動画を優先。無ければアーティスト名だけ合う動画を1本
+  const best = [], near = [];
+  for (const id of ids) {
+    const l = {kind:'yt', id, key:'yt:' + id, url:'https://www.youtube.com/watch?v=' + id, found:true};
+    await ytTitles([l]);
+    if (!l.title) continue;
+    const text = l.title + ' ' + (l.author || '');
+    if (f.release ? nameHit(text, f.release) : matches(text, f)) best.push(l);
+    else if (f.artist && nameHit(text, f.artist)) near.push(l);
+    if (best.length >= 2) break;
+  }
+  return best.length ? best : near.slice(0, 1);
+}
+async function searchBandcamp(f) {
+  const html = await viaJina('https://bandcamp.com/search?q=' + encodeURIComponent(f.q));
+  const urls = [...html.matchAll(/https?:\/\/[\w-]+\.bandcamp\.com\/(?:album|track)\/[\w-]+/g)].map(m => m[0]);
+  const l = collect(urls, 'https://bandcamp.com/').find(l => matches(l.url.replace(/https?:\/\/|\.bandcamp\.com|\/(album|track)\//g, ' ').replace(/-/g, ' '), f));
+  return l ? [{...l, found:true, label:'Bandcamp（候補）'}] : [];
+}
+async function findMedia(it, manual) {
+  it.data ||= {state:'ok', links:[]};
+  const d = it.data;
+  d.find = {state:'loading', q:manual || d.find?.q || ''}; save(); updateCard(it);
+  let f, note = '';
+  try {
+    if (manual) f = {artist:'', release:'', q:manual, via:'manual'};
+    else {
+      try { f = await aiQuery(it); } catch (e) { note = 'AIが使えなかったため推定で検索'; }
+      f ||= guessQuery(it);
+    }
+    if (!f.q) throw new Error('検索する言葉が見つかりません');
+    d.find.q = f.q; updateCard(it);
+    const res = [];
+    for (const fn of [searchYouTube, searchBandcamp]) { try { res.push(...await fn(f)); } catch {} }
+    d.links = [...(d.links || []).filter(l => !l.found), ...res];
+    d.find = {state:'ok', q:f.q, via:f.via, n:res.length, note, at:Date.now()};
+  } catch (e) {
+    d.find = {state:'error', q:f?.q || manual || '', msg:e.message || '探せませんでした'};
+  }
+  save(); updateCard(it);
+}
+function braveAttrs(url) {
+  if (db.settings.ytOpen === 'brave' && /^https:\/\/www\.youtube\.com\//.test(url))
+    return `href="${esc(`intent://${url.slice(8)}#Intent;scheme=https;package=com.brave.browser;S.browser_fallback_url=${encodeURIComponent(url)};end`)}"`;
+  return `href="${esc(url)}" target="_blank" rel="noopener"`;
+}
+function searchChips(q) {
+  if (!q) return '';
+  const e = encodeURIComponent(q);
+  return [['YouTube', '#ff0033', 'https://www.youtube.com/results?search_query=' + e], ['Bandcamp', '#1da0c3', 'https://bandcamp.com/search?q=' + e],
+    ['Spotify', '#1db954', 'https://open.spotify.com/search/' + e], ['Apple Music', '#fa2d48', 'https://music.apple.com/jp/search?term=' + e]]
+    .map(([n, c, u]) => `<a class="chip srch" style="--k:${c}" ${braveAttrs(u)}>${ICON.search}${n}で検索</a>`).join('');
+}
+function openFind(it) {
+  const q = it.data?.find?.q || guessQuery(it).q;
+  openSheet(`<h2>リンクを探す</h2>
+    <label class="fld">検索する言葉（アーティスト名と作品名）<input id="findQ" value="${esc(q)}" enterkeyhint="search" autofocus></label>
+    <div class="btns"><button class="btn pri" data-act="runFind">この言葉で探してつける</button><button class="btn" data-act="runAuto">自動で探し直す</button></div>
+    <p class="small">YouTubeとBandcampを検索し、名前が合うものを候補としてカードに付けます。下のボタンを押すと、その場で検索結果を開けます。</p>
+    <div class="chips" id="findChips">${searchChips(q)}</div>
+    <button class="btn wide" data-act="close">閉じる</button>`, 'find');
+  pending = {id:it.id};
 }
 
 /* ---------- 表示 ---------- */
@@ -455,13 +598,20 @@ function cardHtml(it) {
   const ytHtml = ytShown.map(l => playing.has(it.id + ':' + l.id)
     ? `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(l.id)}?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(l.title || 'YouTube')}"></iframe></div>`
     : `<div class="yt">${ytThumb(l)}
-       <div class="yt-info"><a ${ytAttrs(l)}>${esc(l.title || 'YouTube動画')}</a>${l.author ? `<span>${esc(l.author)}</span>` : ''}</div></div>`).join('');
+       <div class="yt-info"><a ${ytAttrs(l)}>${esc(l.title || 'YouTube動画')}</a>${l.found || l.author ? `<span>${l.found ? '<i class="cand">候補</i>' : ''}${esc(l.author || '')}</span>` : ''}</div></div>`).join('');
   const moreBtn = yts.length > 3 ? `<button class="more" data-act="expand">${showAll ? '折りたたむ' : `ほか${yts.length - 3}本の動画`}</button>` : '';
   const chips = others.map(l => `<a class="chip" style="--k:${KINDS[l.kind].c}" href="${esc(l.url)}" target="_blank" rel="noopener"><b></b>${esc(l.label || KINDS[l.kind].label)}</a>`).join('');
   let state = '';
   if (d.state === 'loading') state = `<div class="state"><span class="spin"></span>記事を読み込み中…</div>`;
   else if (d.state === 'error') state = `<div class="state err">内容を取得できませんでした（${esc(d.err)}）<button class="linkbtn" data-act="reload">もう一度</button></div>`;
-  else if (d.state === 'ok' && !d.links?.length && it.url) state = `<div class="state">動画や配信のリンクは見つかりませんでした</div>`;
+  else if (d.find?.state === 'loading') state = `<div class="state"><span class="spin"></span>${d.find.q ? `「${esc(d.find.q)}」で` : ''}リンクを探しています…</div>`;
+  else if (d.find) state = `<div class="find">${d.find.state === 'error' ? `探せませんでした（${esc(d.find.msg)}）`
+      : d.find.n ? `<span>候補は「<b>${esc(d.find.q)}</b>」で自動検索したものです${d.find.via === 'ai' ? '（AI）' : ''}</span>`
+      : `<span>「<b>${esc(d.find.q)}</b>」${d.find.via === 'ai' ? '（AI）' : ''}では見つかりませんでした</span>`}
+      <button class="linkbtn" data-act="find">言葉を変えて探す</button></div>
+      ${d.find.state === 'ok' && d.find.note ? `<div class="find">${esc(d.find.note)}</div>` : ''}
+      <div class="chips">${searchChips(d.find.q)}</div>`;
+  else if (d.state === 'ok' && !d.links?.length && it.url) state = `<div class="state">動画や配信のリンクは見つかりませんでした<button class="linkbtn" data-act="find">探す</button></div>`;
   return `<article class="card${it.done ? ' done' : ''}" data-id="${esc(it.id)}">
     <div class="meta"><span class="tag" style="--c:${esc(th.color)}">${esc(th.name)}</span><span class="site">${esc(site)}</span><span class="when">${hm(it.added)}</span></div>
     <div class="head"><div class="tx">${ttl}${desc}</div>${pic}</div>
@@ -474,6 +624,7 @@ function cardHtml(it) {
       <button class="done-btn" data-act="done">${it.done ? ICON.undo + '未読に戻す' : ICON.check + '済みにする'}</button>
       <button class="ib" data-act="move" aria-label="テーマを変える" title="テーマを変える">${ICON.move}</button>
       <button class="ib" data-act="note" aria-label="メモ" title="メモ">${ICON.note}</button>
+      ${it.url ? `<button class="ib" data-act="find" aria-label="リンクを探す" title="リンクを探す">${ICON.find}</button>` : ''}
       ${it.url ? `<button class="ib" data-act="reload" aria-label="再取得" title="再取得">${ICON.reload}</button>` : ''}
       <button class="ib" data-act="del" aria-label="削除" title="削除">${ICON.trash}</button>
     </div>
@@ -591,6 +742,12 @@ $('#sheet').addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'close') return closeSheet();
   if (act === 'newTheme') { const id = addTheme($('#newTheme').value); if (!id) { $('#newTheme').focus(); return; } return commit(id); }
+  if (act === 'runFind' || act === 'runAuto') {
+    const it = db.items.find(i => i.id === pending?.id); if (!it) return closeSheet();
+    const v = act === 'runFind' ? $('#findQ').value.trim() : '';
+    if (act === 'runFind' && !v) { $('#findQ').focus(); return; }
+    closeSheet(); findMedia(it, v); return;
+  }
   if (act === 'saveNote') { const it = db.items.find(i => i.id === pending.id); if (it) { it.note = $('#noteIn').value.trim(); save(); updateCard(it); } return closeSheet(); }
   settingsClick(b, act);
 });
@@ -598,6 +755,10 @@ $('#sheet').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'newTheme') { e.preventDefault(); $('#sheet [data-act=newTheme]').click(); }
   if (e.target.id === 'noteIn') { e.preventDefault(); $('#sheet [data-act=saveNote]').click(); }
+  if (e.target.id === 'findQ') { e.preventDefault(); $('#sheet [data-act=runFind]').click(); }
+});
+$('#sheet').addEventListener('input', e => {
+  if (e.target.id === 'findQ') $('#findChips').innerHTML = searchChips(e.target.value.trim());
 });
 
 /* ---------- 設定 ---------- */
@@ -621,6 +782,12 @@ function settingsHtml() {
     <label class="fld">Apps Script のウェブアプリURL<input id="syncUrl" value="${esc(db.settings.syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url" autocomplete="off" spellcheck="false"></label>
     <div class="btns">${db.settings.syncUrl ? '<button class="btn" data-act="syncNow">今すぐ同期</button>' : ''}<a class="btn" href="sync.html" target="_blank" rel="noopener">設定のしかた</a></div>
     <p class="small">URLを入れると、記事を保存・済み・削除するたびにスプレッドシートの「記事」シートが自動で最新になります。Museなどからはそのシートを読ませます。</p>
+
+    <h3>リンクが無いとき自動で探すテーマ</h3>
+    <div class="tog">${db.themes.map(t => `<button data-act="autoFind" data-tid2="${esc(t.id)}" aria-pressed="${!!t.autoFind}" style="--c:${esc(t.color)}">${t.autoFind ? ICON.check : ''}${esc(t.name)}</button>`).join('')}</div>
+    <p class="small">押したテーマの記事は、YouTubeやBandcampへのリンクが無ければ、アーティスト名と作品名で検索して候補を付けます。どのカードでも虫めがねのボタンから手動で探せます。</p>
+    <label class="fld" style="margin-top:12px">Gemini APIキー（任意・名前の読み取りが賢くなります）<input id="gkey" value="${esc(db.settings.geminiKey || '')}" placeholder="なしでも動きます" autocomplete="off" spellcheck="false"></label>
+    <p class="small">キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で無料で作れます。入れると、投稿の文章をGoogleのAIに送ってアーティスト名と作品名を読み取ります。</p>
 
     <h3>YouTubeのサムネイルを押したとき</h3>
     <label class="fld">開き方<select id="ytOpen" style="display:block;width:100%;margin-top:4px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px">
@@ -665,6 +832,7 @@ function settingsClick(b, act) {
   }
   if (act === 'import') $('#importFile').click();
   if (act === 'syncNow') syncNow(true);
+  if (act === 'autoFind') { const t2 = db.themes.find(x => x.id === b.dataset.tid2); if (t2) { t2.autoFind = !t2.autoFind; save(); rerenderSettings(); } }
   if (act === 'clearDone') {
     if (armed !== 'clear') { armed = 'clear'; rerenderSettings(); return; }
     const n = db.items.filter(i => i.done).length; db.items = db.items.filter(i => !i.done);
@@ -684,6 +852,7 @@ $('#sheet').addEventListener('change', e => {
     if (v) syncNow(true);
   }
   if (e.target.id === 'ytOpen') { db.settings.ytOpen = e.target.value; playing.clear(); save(); render(); toast('変更しました'); }
+  if (e.target.id === 'gkey') { db.settings.geminiKey = e.target.value.trim(); save(); toast(db.settings.geminiKey ? 'Geminiキーを保存しました' : 'Geminiキーを消しました'); }
   if (e.target.id === 'jkey') { db.settings.jinaKey = e.target.value.trim(); save(); toast('保存しました'); }
   if (e.target.id === 'importFile') {
     const f = e.target.files[0]; if (!f) return;
@@ -714,6 +883,7 @@ $('#list').addEventListener('click', e => {
   if (act === 'move') { pending = {id:it.id}; openSheet(`<h2>テーマを変える</h2>${themeButtons(it.theme)}<button class="btn wide" data-act="close">キャンセル</button>`, 'move'); pending = {id:it.id}; }
   if (act === 'note') { openSheet(`<h2>メモ</h2><label class="fld">${esc(titleOf(it))}<input id="noteIn" value="${esc(it.note || '')}" maxlength="200" autofocus enterkeyhint="done"></label><div class="btns"><button class="btn pri" data-act="saveNote">保存</button><button class="btn" data-act="close">やめる</button></div>`, 'note'); pending = {id:it.id}; }
   if (act === 'reload') enqueue(it.id);
+  if (act === 'find') openFind(it);
   if (act === 'del') {
     const idx = db.items.indexOf(it); db.items.splice(idx, 1); lastDeleted = it; save(); render();
     toast('削除しました', '元に戻す', () => { db.items.push(lastDeleted); save(); render(); });
@@ -755,8 +925,9 @@ function syncPayload() {
     const d = it.data || {};
     const link = d.finalUrl && /^https?:/.test(d.finalUrl) ? d.finalUrl : it.url;
     const ls = d.links || [];
-    const yts = ls.filter(l => l.kind === 'yt').map(l => `${l.title || 'YouTube動画'} | ${l.url}`);
-    const others = ls.filter(l => l.kind !== 'yt').map(l => `${l.label || KINDS[l.kind]?.label || 'リンク'} | ${l.url}`);
+    const cand = l => l.found ? '候補（自動検索）: ' : '';
+    const yts = ls.filter(l => l.kind === 'yt').map(l => `${cand(l)}${l.title || 'YouTube動画'} | ${l.url}`);
+    const others = ls.filter(l => l.kind !== 'yt').map(l => `${cand(l)}${(l.label || KINDS[l.kind]?.label || 'リンク').replace('（候補）', '')} | ${l.url}`);
     if (d.article) others.unshift(`リンク先の記事: ${d.article.title} | ${d.article.url}`);
     return [fmtDate(it.added), themeOf(it.theme).name, it.done ? '済み' : '未読', titleOf(it), link || '', d.site || host(link || ''),
       d.desc || '', it.note || '', yts.join('\n'), others.join('\n'), it.done && it.doneAt ? fmtDate(it.doneAt) : '', it.id].map(cell);
