@@ -132,6 +132,9 @@ main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
 .newt{display:flex;gap:8px;margin-top:12px}
 .newt input{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
 .btn{height:46px;padding:0 16px;border-radius:12px;font-weight:700;background:var(--soft);white-space:nowrap}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.sync-st{font-size:14px;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--soft)}
+.sync-st.err{color:var(--danger)}
 .btn.pri{background:var(--ink);color:var(--bg)}
 .btn.warn{color:var(--danger)}
 .btn.wide{width:100%;margin-top:14px}
@@ -194,13 +197,13 @@ const defaults = () => ({
     {id:'t-ai', name:'AI', color:PALETTE[2]}
   ],
   items: [],
-  settings: {tab:'all', seg:'todo', last:'t-shinpu', jinaKey:'', ytOpen:'brave'}
+  settings: {tab:'all', seg:'todo', last:'t-shinpu', jinaKey:'', ytOpen:'brave', syncUrl:''}
 });
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { db = defaults(); }
 if (!db.themes?.length) db.themes = defaults().themes;
 db.items ||= []; db.settings = {...defaults().settings, ...(db.settings || {})};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('保存できませんでした（容量不足の可能性）'); } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('保存できませんでした（容量不足の可能性）'); } scheduleSync(); };
 const themeOf = id => db.themes.find(t => t.id === id) || db.themes[0];
 
 /* ---------- URL まわり ---------- */
@@ -613,6 +616,12 @@ function settingsHtml() {
     <div class="newt"><input id="setNewTheme" placeholder="テーマを追加（例：映画）" maxlength="20"><button class="btn" data-act="setAdd">追加</button></div>
     <p class="small">色の四角を押すと色が変わります。</p>
 
+    <h3>Googleスプレッドシートに同期</h3>
+    <p class="sync-st${db.settings.sync?.state === 'error' ? ' err' : ''}" id="syncStatus">${esc(syncText())}</p>
+    <label class="fld">Apps Script のウェブアプリURL<input id="syncUrl" value="${esc(db.settings.syncUrl)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url" autocomplete="off" spellcheck="false"></label>
+    <div class="btns">${db.settings.syncUrl ? '<button class="btn" data-act="syncNow">今すぐ同期</button>' : ''}<a class="btn" href="sync.html" target="_blank" rel="noopener">設定のしかた</a></div>
+    <p class="small">URLを入れると、記事を保存・済み・削除するたびにスプレッドシートの「記事」シートが自動で最新になります。Museなどからはそのシートを読ませます。</p>
+
     <h3>YouTubeのサムネイルを押したとき</h3>
     <label class="fld">開き方<select id="ytOpen" style="display:block;width:100%;margin-top:4px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px">
       ${Object.entries(YT_OPEN).map(([k, v]) => `<option value="${k}"${db.settings.ytOpen === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -655,6 +664,7 @@ function settingsClick(b, act) {
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   if (act === 'import') $('#importFile').click();
+  if (act === 'syncNow') syncNow(true);
   if (act === 'clearDone') {
     if (armed !== 'clear') { armed = 'clear'; rerenderSettings(); return; }
     const n = db.items.filter(i => i.done).length; db.items = db.items.filter(i => !i.done);
@@ -666,6 +676,12 @@ $('#sheet').addEventListener('change', e => {
   if (e.target.dataset.act === 'rename') {
     const t = db.themes.find(x => x.id === e.target.closest('[data-tid]').dataset.tid);
     const v = e.target.value.trim(); if (t && v) { t.name = v; save(); render(); } else e.target.value = t?.name || '';
+  }
+  if (e.target.id === 'syncUrl') {
+    const v = e.target.value.trim();
+    if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { toast('「https://script.google.com/macros/s/…/exec」の形のURLを貼ってください'); return; }
+    db.settings.syncUrl = v; db.settings.sync = null; db.settings.syncHash = ''; save(); rerenderSettings();
+    if (v) syncNow(true);
   }
   if (e.target.id === 'ytOpen') { db.settings.ytOpen = e.target.value; playing.clear(); save(); render(); toast('変更しました'); }
   if (e.target.id === 'jkey') { db.settings.jinaKey = e.target.value.trim(); save(); toast('保存しました'); }
@@ -717,6 +733,105 @@ function toast(msg, btn, fn) {
   $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, btn ? 5000 : 2500);
 }
 
+/* ---------- スプレッドシート同期 ----------
+   Apps Script のウェブアプリへ一覧全体を送り、「記事」シートを丸ごと書き換える。
+   変更から4秒後・アプリを閉じたとき・起動時に、前回送った内容と違えば送る。 */
+let syncTimer = 0, syncing = false;
+const pad2 = n => String(n).padStart(2, '0');
+const fmtDate = ms => { const d = new Date(ms); return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const cell = v => { v = String(v ?? '').slice(0, 40000); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+const strHash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + '.' + s.length; };
+function syncKey() {
+  if (!db.settings.syncKey) {
+    const a = new Uint8Array(18); crypto.getRandomValues(a);
+    db.settings.syncKey = [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+  }
+  return db.settings.syncKey;
+}
+function syncPayload() {
+  const header = ['保存日時','テーマ','状態','タイトル','URL','サイト','概要','メモ','YouTube','そのほかのリンク','済みにした日時','ID'];
+  const rows = [...db.items].sort((a, b) => b.added - a.added).map(it => {
+    const d = it.data || {};
+    const link = d.finalUrl && /^https?:/.test(d.finalUrl) ? d.finalUrl : it.url;
+    const ls = d.links || [];
+    const yts = ls.filter(l => l.kind === 'yt').map(l => `${l.title || 'YouTube動画'} | ${l.url}`);
+    const others = ls.filter(l => l.kind !== 'yt').map(l => `${l.label || KINDS[l.kind]?.label || 'リンク'} | ${l.url}`);
+    if (d.article) others.unshift(`リンク先の記事: ${d.article.title} | ${d.article.url}`);
+    return [fmtDate(it.added), themeOf(it.theme).name, it.done ? '済み' : '未読', titleOf(it), link || '', d.site || host(link || ''),
+      d.desc || '', it.note || '', yts.join('\n'), others.join('\n'), it.done && it.doneAt ? fmtDate(it.doneAt) : '', it.id].map(cell);
+  });
+  const todo = db.items.filter(i => !i.done).length;
+  const body = {header, rows, themes:db.themes.map(t => t.name)};
+  const hash = strHash(JSON.stringify(body));
+  body.key = syncKey();
+  body.info = [
+    ['このシートについて', 'スマホアプリ「あとで箱」が自動で書き込む、あとで見る記事の一覧です。「記事」シートの1行が1つの記事です。手で書き換えても次の同期で上書きされます。'],
+    ['最終更新', fmtDate(Date.now())],
+    ['件数', `${rows.length}件（未読${todo}・済み${rows.length - todo}）`],
+    ['テーマ', db.themes.map(t => `${t.name}（未読${db.items.filter(i => !i.done && i.theme === t.id).length}）`).join('、')],
+    ['列の見方', '状態は「未読」か「済み」。YouTube列は「動画タイトル | URL」を改行で区切って並べたもの。そのほかのリンク列は Spotify・Apple Music・配信リンク・チケット・GitHub などを「種類 | URL」で並べたもの。新しく保存した記事ほど上にあります。']
+  ].map(r => r.map(cell));
+  return {body, hash};
+}
+function scheduleSync() {
+  if (!db.settings.syncUrl) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 4000);
+}
+function syncText() {
+  const s = db.settings.sync;
+  if (!db.settings.syncUrl) return '未設定です。下の「設定のしかた」を見てURLを入れてください。';
+  if (syncing) return '同期中…';
+  if (!s) return 'まだ同期していません。';
+  if (s.state === 'ok') return `同期済み：${fmtDate(s.at)}・${s.n}件`;
+  if (s.state === 'sent') return `送信済み：${fmtDate(s.at)}・${s.n}件（シート側の応答は確認できませんでした）`;
+  return `同期できませんでした（${fmtDate(s.at)}）：${s.msg}`;
+}
+function showSync() {
+  const el = $('#syncStatus'); if (!el) return;
+  el.textContent = syncText(); el.classList.toggle('err', db.settings.sync?.state === 'error' && !syncing);
+}
+async function syncNow(force) {
+  const url = db.settings.syncUrl; if (!url) return;
+  if (syncing) { scheduleSync(); return; }
+  const {body, hash} = syncPayload();
+  if (!force && hash === db.settings.syncHash) return;
+  syncing = true; showSync();
+  const json = JSON.stringify(body), n = body.rows.length;
+  const opt = {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:json};
+  let result;
+  try {
+    const r = await fetch(url, opt);
+    const j = await r.json().catch(() => null);
+    if (!j) throw new Error('シートからの応答を読めません（デプロイの「アクセスできるユーザー」が「全員」か確認）');
+    if (!j.ok) throw new Error(j.error === 'key' ? '合言葉が一致しません（設定のしかた→「困ったとき」を参照）' : (j.error || '書き込みに失敗しました'));
+    result = {state:'ok', at:Date.now(), n};
+  } catch (e) {
+    if (e instanceof TypeError) {
+      // 応答が読めない（ブラウザの制限）か、オフライン。応答を見ない方式でもう一度送る
+      try { await fetch(url, {...opt, mode:'no-cors'}); result = {state:'sent', at:Date.now(), n}; }
+      catch { result = {state:'error', at:Date.now(), msg:'インターネットにつながっていません'}; }
+    } else result = {state:'error', at:Date.now(), msg:e.message};
+  }
+  syncing = false;
+  const prev = db.settings.sync?.state;
+  db.settings.sync = result;
+  if (result.state !== 'error') db.settings.syncHash = hash;
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+  showSync();
+  if (result.state === 'error' && (force || prev !== 'error')) toast('スプレッドシートに同期できませんでした');
+  else if (force && result.state !== 'error') toast('スプレッドシートに同期しました');
+  if (syncPayload().hash !== db.settings.syncHash && result.state !== 'error') scheduleSync();
+}
+// アプリを閉じる・切り替えるときに、未送信の変更があれば送っておく
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !db.settings.syncUrl || syncing) return;
+  const {body, hash} = syncPayload();
+  if (hash === db.settings.syncHash) return;
+  clearTimeout(syncTimer);
+  try { navigator.sendBeacon(db.settings.syncUrl, new Blob([JSON.stringify(body)], {type:'text/plain;charset=utf-8'})); } catch {}
+});
+
 /* ---------- 起動：共有されてきたか？ ---------- */
 render();
 const sp = new URLSearchParams(location.search);
@@ -728,6 +843,8 @@ if (sp.has('url') || sp.has('text') || sp.has('title')) {
 }
 // 取得途中でアプリが閉じられたものを再開
 db.items.filter(i => i.url && i.data?.state === 'loading').forEach(i => enqueue(i.id));
+// 前回閉じたときに送りきれなかった変更があれば送る
+if (db.settings.syncUrl) setTimeout(() => syncNow(false), 2500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>

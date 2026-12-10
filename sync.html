@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スプレッドシート同期の設定</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111114);--ink:light-dark(#16161a,#ececf0);--mute:light-dark(#6c6c78,#9b9ba8);
+  --line:light-dark(#e7e7ec,#2a2a31);--soft:light-dark(#f3f3f6,#1d1d22);--g:#16a36a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:28px max(5vw,16px) 64px}
+h1{font-size:clamp(26px,5vw,34px);line-height:1.2;font-weight:900;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mute);margin:0 0 20px}
+.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--soft);border-radius:14px;padding:14px 16px;margin-bottom:28px;font-weight:700;font-size:15px}
+.flow span{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.flow i{font-style:normal;color:var(--mute)}
+h2{font-size:21px;font-weight:900;margin:36px 0 10px}
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 18px 46px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:900;font-size:15px}
+ol.steps b{font-weight:700}
+.k{display:inline-block;border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:0 6px;font-size:14px;white-space:nowrap}
+.note{font-size:14px;color:var(--mute);margin:4px 0 0}
+.code{position:relative;margin:12px 0 4px}
+pre{margin:0;background:light-dark(#16161a,#0b0b0d);color:#e9e9ee;border-radius:12px;padding:16px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:340px;overflow:auto}
+.copy{position:absolute;top:10px;right:10px;height:40px;padding:0 14px;border-radius:10px;border:0;background:var(--g);color:#fff;font:700 14px "Noto Sans JP",sans-serif;cursor:pointer}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
+.box p{margin:0 0 6px}
+.prompt{background:var(--soft);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.prompt button{flex:none;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:700 13px "Noto Sans JP",sans-serif;cursor:pointer}
+dl{margin:0}dt{font-weight:700;margin-top:14px}dd{margin:2px 0 0;color:var(--ink)}
+a{color:inherit}
+code{overflow-wrap:anywhere;font-size:.92em}
+.back{display:inline-flex;align-items:center;height:44px;font-weight:700;margin-top:28px}
+:focus-visible{outline:3px solid #3b74f0;outline-offset:2px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>スプレッドシート同期の設定</h1>
+  <p class="lead">あとで箱にためた記事を、Googleスプレッドシートへ自動で書き出します。Museなどのアシスタントには、そのシートを読ませます。設定は最初に1回だけ、10分ほどです。手順1〜5はパソコンで行うと楽です。</p>
+  <div class="flow"><span>あとで箱</span><i>→ 自動で送信 →</i><span>スプレッドシート「記事」</span><i>→ 読む →</i><span>Muse・Claude</span></div>
+
+  <h2>1回だけやること</h2>
+  <ol class="steps">
+    <li><b>スプレッドシートを作る。</b> <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> を開くと新しいシートができます。左上の名前を「<b>あとで箱</b>」に変えます。</li>
+    <li><b>Apps Script を開く。</b> メニューの <span class="k">拡張機能</span> → <span class="k">Apps Script</span>。最初から入っている <code>function myFunction() {…}</code> を全部消します。</li>
+    <li><b>下のコードを貼り付けて保存する。</b> 「コピー」を押して貼り付け、<span class="k">Ctrl</span>+<span class="k">S</span>（Macは <span class="k">⌘</span>+<span class="k">S</span>）で保存します。
+      <div class="code"><pre id="code">コードを読み込み中…</pre><button class="copy" id="copy">コピー</button></div>
+    </li>
+    <li><b>ウェブアプリとして公開する。</b> 右上の <span class="k">デプロイ</span> → <span class="k">新しいデプロイ</span> → 「種類の選択」の歯車から <span class="k">ウェブアプリ</span> を選び、次のように設定して <span class="k">デプロイ</span> を押します。
+      <div class="box"><p>次のユーザーとして実行：<b>自分</b></p><p style="margin:0">アクセスできるユーザー：<b>全員</b></p></div>
+      <p class="note">「全員」にするのは、あとで箱がログインなしで書き込めるようにするためです。シートの中身が公開されるわけではありません。書き込みは、最初に送ってきたあとで箱（合言葉）からだけ受け付けます。</p>
+    </li>
+    <li><b>アクセスを承認する。</b> <span class="k">アクセスを承認</span> → 自分のアカウントを選びます。「このアプリはGoogleで確認されていません」と出たら、<span class="k">詳細</span> → <span class="k">（プロジェクト名）に移動</span> → <span class="k">許可</span> と進みます。自分で作ったスクリプトなので問題ありません。
+      <p class="note">終わると「ウェブアプリ」のURL（<code>https://script.google.com/macros/s/…/exec</code>）が表示されるのでコピーします。スマホへはGmailやGoogle Keepなどで自分に送ると楽です。</p>
+    </li>
+    <li><b>あとで箱に貼る。</b> スマホのあとで箱で <span class="k">設定</span> → 「Googleスプレッドシートに同期」の欄にURLを貼り、欄の外を押します。「同期済み」と出て、シートに「記事」と「説明」のタブができれば完了です。以降は記事を保存・済み・削除するたびに、数秒後に自動で更新されます。</li>
+  </ol>
+
+  <h2>Museに読ませる</h2>
+  <p>Museの <span class="k">設定</span> → <span class="k">コネクタ</span> で <b>Google Workspace</b>（Googleドライブ）をつなぎます。あとは、シートの名前を出して頼むだけです。</p>
+  <div class="prompt"><span>Googleドライブのスプレッドシート「あとで箱」は、私があとで見たい記事の一覧です。今後「あとで箱」と言ったらこのシートの「記事」タブを指すので覚えておいて。</span><button data-copy>コピー</button></div>
+  <div class="prompt"><span>あとで箱の未読の新譜を、YouTubeのリンク付きで一覧にして。</span><button data-copy>コピー</button></div>
+  <div class="prompt"><span>あとで箱のライブ情報から、チケットのリンクがあるものを日付順にまとめて。</span><button data-copy>コピー</button></div>
+  <p class="note">Claudeでも、Googleドライブをつないでいれば同じように読めます。</p>
+
+  <h2>困ったとき</h2>
+  <dl>
+    <dt>「合言葉が一致しません」と出る</dt>
+    <dd>あとで箱を入れ直した・スマホを替えたときに出ます。Apps Script の画面上部にある関数の選択で <code>resetKey</code> を選んで <span class="k">実行</span> し、あとで箱の「今すぐ同期」を押してください。</dd>
+    <dt>「シートからの応答を読めません」と出る</dt>
+    <dd>デプロイ設定の「アクセスできるユーザー」が「全員」になっているか確認してください。<span class="k">デプロイ</span> → <span class="k">デプロイを管理</span> → 鉛筆アイコンで変更できます。</dd>
+    <dt>「送信済み（応答は確認できませんでした）」と出る</dt>
+    <dd>ブラウザの制限でシート側の返事が読めなかっただけで、書き込みはされていることが多いです。シートの「説明」タブの最終更新を見て確かめてください。</dd>
+    <dt>コードを新しくしたいとき</dt>
+    <dd>コードを貼り替えて保存し、<span class="k">デプロイ</span> → <span class="k">デプロイを管理</span> → 鉛筆 → バージョン「新バージョン」→ <span class="k">デプロイ</span>。URLは変わりません。</dd>
+  </dl>
+
+  <a class="back" href="./index.html">← あとで箱に戻る</a>
+</div>
+<script>
+{
+  const pre = document.getElementById('code');
+  fetch('apps-script.gs', {cache:'no-cache'}).then(r => { if (!r.ok) throw 0; return r.text(); })
+    .then(t => { pre.textContent = t; })
+    .catch(() => { pre.textContent = 'コードを読み込めませんでした。ページを再読み込みしてください。'; });
+  const copy = async (text, btn) => {
+    try { await navigator.clipboard.writeText(text); const o = btn.textContent; btn.textContent = 'コピーしました'; setTimeout(() => btn.textContent = o, 1800); }
+    catch { const r = document.createRange(); r.selectNodeContents(btn.previousElementSibling || pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = '選択しました。長押しでコピー'; }
+  };
+  document.getElementById('copy').addEventListener('click', e => copy(pre.textContent, e.currentTarget));
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => copy(b.previousElementSibling.textContent, b)));
+}
+</script>
+</body>
+</html>
