@@ -102,7 +102,10 @@ main{max-width:760px;margin:0 auto;padding:6px max(4vw,14px)}
 .tog{display:flex;flex-wrap:wrap;gap:8px}
 .words{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .words button{min-height:40px;padding:6px 14px;border-radius:12px;background:var(--soft);border:1px solid var(--line);font-weight:700;font-size:15px;line-height:1.35;text-align:left;overflow-wrap:anywhere}
-.words button:first-child{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.words button{display:inline-flex;align-items:center;gap:6px}
+.words button svg{width:16px;height:16px;display:none}
+.words button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.words button[aria-pressed=true] svg{display:block}
 .tog button{height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
 .tog button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
 .state{margin-top:10px;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -591,14 +594,14 @@ function openFind(it) {
   const q = it.data?.find?.q || guessQuery(it).q;
   const ws = candidateWords(it);
   openSheet(`<h2>リンクを探す</h2>
-    ${ws.length ? `<p class="small" style="margin:0 0 8px">投稿から見つけた言葉（タップするとその言葉で探してつけます）</p>
-    <div class="words">${ws.map(w => `<button data-word="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : ''}
-    <label class="fld">検索する言葉を自分で入れる<input id="findQ" value="${esc(q)}" enterkeyhint="search"></label>
+    ${ws.length ? `<p class="small" style="margin:0 0 8px">投稿から見つけた言葉（タップで選ぶ・もう一度で外す。いくつでも組み合わせられます）<b id="findSel" style="color:var(--ink);margin-left:6px"></b></p>
+    <div class="words">${ws.map(w => `<button data-word="${esc(w)}" aria-pressed="false">${ICON.check}${esc(w)}</button>`).join('')}</div>` : ''}
+    <label class="fld">検索する言葉（選んだ言葉が入ります。直接書き換えても大丈夫です）<input id="findQ" value="${esc(q)}" enterkeyhint="search"></label>
     <div class="btns"><button class="btn pri" data-act="runFind">この言葉で探してつける</button></div>
     <p class="small">YouTubeとBandcampを検索し、名前が合うものを候補としてカードに付けます。下のボタンを押すと、その場で検索結果を開けます。</p>
     <div class="chips" id="findChips">${searchChips(q)}</div>
     <button class="btn wide" data-act="close">閉じる</button>`, 'find');
-  pending = {id:it.id};
+  pending = {id:it.id, q0:q, sel:[]};
 }
 
 /* ---------- 表示 ---------- */
@@ -784,8 +787,16 @@ $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pick) return commit(b.dataset.pick);
   if (b.dataset.word && sheetMode === 'find') {
-    const it = db.items.find(i => i.id === pending?.id); const w = b.dataset.word;
-    closeSheet(); if (it) findMedia(it, w); return;
+    // 押した順に選ぶ／外す。選んだ言葉をつないで検索欄に入れる（ほかの選んだ言葉に丸ごと含まれる言葉は省く）
+    const sel = pending.sel ||= [];
+    const w = b.dataset.word, i = sel.indexOf(w);
+    if (i >= 0) sel.splice(i, 1); else sel.push(w);
+    b.setAttribute('aria-pressed', i < 0);
+    const q = sel.filter(x => !sel.some(o => o !== x && norm(o).includes(norm(x)))).join(' ');
+    $('#findQ').value = sel.length ? q : pending.q0;
+    $('#findChips').innerHTML = searchChips($('#findQ').value.trim());
+    $('#findSel').textContent = sel.length ? `${sel.length}個選択中` : '';
+    return;
   }
   const act = b.dataset.act;
   if (act === 'close') return closeSheet();
