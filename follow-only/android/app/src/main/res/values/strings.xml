@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">フォローだけ</string>
+    <string name="reload">再読み込み</string>
+    <string name="share">共有</string>
+    <string name="old_webview">このアプリを使うには「Android System WebView」の更新が必要です。Playストアで更新してから開き直してください。</string>
+    <string name="no_google_login">Googleでのログインは使えません。ユーザー名とパスワードでログインしてください。</string>
+    <string name="no_app">開けるアプリがありません</string>
+    <string name="load_error">読み込めませんでした。通信状況を確かめて、再読み込みしてください。</string>
+</resources>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "フォローだけ (X / Instagram)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "XとInstagramのWeb版で、フォローしている人の投稿だけを表示する",
   "content_scripts": [
     {

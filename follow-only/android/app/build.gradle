@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+// 署名鍵は公開リポジトリに置かない。android/signing.properties があればそれで署名する
+def signing = new Properties()
+def signingFile = rootProject.file('signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'app.atobako.followonly'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.atobako.followonly'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        if (signingFile.exists()) release {
+            storeFile rootProject.file(signing.storeFile)
+            storePassword signing.storePassword
+            keyAlias signing.keyAlias
+            keyPassword signing.keyPassword
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.findByName('release') }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// ブラウザ版と同じスクリプトをそのまま同梱する
+abstract class CopyScript extends DefaultTask {
+    @InputFile abstract RegularFileProperty getScript()
+    @OutputDirectory abstract DirectoryProperty getOut()
+    @TaskAction void run() {
+        new File(out.get().asFile, 'follow-only.js').bytes = script.get().asFile.bytes
+    }
+}
+def copyScript = tasks.register('copyScript', CopyScript) {
+    script = rootProject.file('../follow-only.user.js')
+}
+androidComponents {
+    onVariants(selector().all()) { it.sources.assets.addGeneratedSourceDirectory(copyScript, { t -> t.out }) }
+}
+
+dependencies { implementation 'androidx.webkit:webkit:1.14.0' }

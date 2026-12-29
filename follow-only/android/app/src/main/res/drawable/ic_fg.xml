@@ -1,0 +1,8 @@
+<!-- 流れてくる投稿のうち、1つだけに印が付いている図 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#55FFFFFF" android:pathData="M36,34h36a3,3 0 0 1 0,6h-36a3,3 0 0 1 0,-6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M35,47h38a5,5 0 0 1 5,5v4a5,5 0 0 1 -5,5h-38a5,5 0 0 1 -5,-5v-4a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="#FF16161A" android:pathData="M37,51a3,3 0 1 0 0.01,0z" />
+    <path android:fillColor="#55FFFFFF" android:pathData="M36,68h36a3,3 0 0 1 0,6h-36a3,3 0 0 1 0,-6z" />
+</vector>

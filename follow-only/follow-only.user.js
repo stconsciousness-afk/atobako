@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         フォローだけ (X / Instagram)
 // @namespace    https://github.com/stconsciousness-afk/atobako
-// @version      1.0.0
+// @version      1.0.1
 // @description  XとInstagramのWeb版で、フォローしている人の投稿だけを表示する
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -256,6 +256,8 @@
   if (typeof module === 'object' && module.exports) { module.exports = { createFilter, DEFAULTS }; return; }
 
   /* ───────── ここからブラウザ ───────── */
+
+  if (window.top !== window) return; // 埋め込み枠の中では動かさない（Androidアプリ版は全フレームに読み込まれる）
 
   const site = /instagram\.com$/.test(location.hostname) ? 'ig' : 'x';
   if (document.documentElement?.hasAttribute('data-fo')) return; // 拡張機能とスクリプトの二重起動を防ぐ
